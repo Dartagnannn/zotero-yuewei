@@ -1,0 +1,16 @@
+yuewei-pane =
+    .label = 阅微 · 论文讨论
+yuewei-sidenav =
+    .tooltiptext = 阅微 · 论文讨论
+yuewei-pre =
+    .label = 论文预读
+yuewei-guide =
+    .label = 精读导航
+yuewei-experiment =
+    .label = 实验分析
+yuewei-review =
+    .label = 审稿人视角
+yuewei-notes =
+    .label = 整理阅读笔记
+yuewei-settings =
+    .label = 阅微 · API 设置

@@ -1,0 +1,16 @@
+/dist/
+/release/
+/work/
+/output/
+/tmp/
+/skins/
+node_modules/
+__pycache__/
+*.log
+*.xpi
+*.sqlite*
+*.bak
+.env
+.env.*
+.DS_Store
+Thumbs.db

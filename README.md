@@ -9,7 +9,7 @@
 全文不截断讨论 · 点击引用高亮回溯原文（原生适配 PDF2zh 中文栏） · 复用自己的 Obsidian 模板一键成稿
 
 <p>
-  <a href="https://github.com/Dartagnannn/zotero-yuewei/releases"><img src="https://img.shields.io/badge/Release-v0.2.1-196553?style=flat-square" alt="Release v0.2.1" /></a>
+  <a href="https://github.com/Dartagnannn/zotero-yuewei/releases"><img src="https://img.shields.io/badge/Release-v0.2.2-196553?style=flat-square" alt="Release v0.2.2" /></a>
   <img src="https://img.shields.io/badge/Zotero-10-CC2936?style=flat-square" alt="Zotero 10" />
   <a href="https://github.com/Dartagnannn/zotero-yuewei/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dartagnannn/zotero-yuewei/ci.yml?style=flat-square&label=CI" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563EB?style=flat-square" alt="MIT License" /></a>
@@ -60,7 +60,7 @@
 ## 三步上手
 
 1. **安装 XPI**
-   前往 [Releases](https://github.com/Dartagnannn/zotero-yuewei/releases) 下载 **`yuewei-0.2.1.xpi`**。在 Zotero 10 打开 **工具 → 插件**，点右上角齿轮，选择 **从文件安装插件** 并选中该文件。
+   前往 [Releases](https://github.com/Dartagnannn/zotero-yuewei/releases) 下载 **`yuewei-0.2.2.xpi`**。在 Zotero 10 打开 **工具 → 插件**，点右上角齿轮，选择 **从文件安装插件** 并选中该文件。
 2. **填入你自己的 API**
    打开 **工具 → 阅微 · API 设置**（或点侧栏右上角设置图标），填入任意 **OpenAI Chat Completions 兼容**接口地址与 API Key（例如 `https://api.deepseek.com/v1`、OpenAI、OpenRouter、各类中转站，或 `http://127.0.0.1:11434/v1` 等本地服务；本地无需鉴权时 Key 可留空）。点 **获取模型** 从列表选择（模型多时可直接搜索，也支持手动输入模型 ID），**测试连接** 通过后点 **保存设置**。
 3. **打开论文开始聊**
@@ -168,7 +168,7 @@ tags: [组会]
 | **没有中转服务器** | 阅微没有独立账号、统计埋点或任何中转服务。论文正文、阅读偏好、模板、历史讨论和当前问题只发往你配置的聊天 API；录音只发往单独配置的语音转写 API。服务商可能按量计费。详见 [隐私说明](PRIVACY.md)。 |
 | **密钥与记录存在哪** | API Key 按服务地址保存在 Zotero 的本机密码管理器中，同一域名下的不同 API 前缀可使用各自密钥。本地会话与 `.bak` 备份存于 Zotero 数据目录下的 `yuewei/conversations/`；Zotero 子笔记跟随文献库同步规则，群组库中的笔记可能对组员可见。 |
 | **目前能读什么、不能读什么** | 读取已下载到本机的 PDF 文本层（含表格文字与图注，**不发送图表像素**）。纯图片扫描件请先 OCR。当全文与多轮历史超出当前模型的上下文窗口时，请切换更大窗口的模型，阅微**不会**静默截断论文。 |
-| **兼容版本与更新** | 适用于 **Zotero 10**，目前通过 [GitHub Releases](https://github.com/Dartagnannn/zotero-yuewei/releases) 手动覆盖更新。版本变动记录见 [更新日志](CHANGELOG.md)。 |
+| **兼容版本与更新** | 适用于 **Zotero 10**。从 0.2.2 开始，开启 Zotero 插件自动更新后，宿主会定期检查并安装兼容新版。从 0.2.1 或更早版本升级时，请先覆盖安装一次 0.2.2。见[更新日志](CHANGELOG.md)。 |
 
 ---
 
@@ -177,7 +177,7 @@ tags: [组会]
 构建需要 **Python 3.9+**，运行测试需要 **Node.js 22+**。运行时依赖（`markdown-it`、`KaTeX`）已随源码提供，无需联网安装额外依赖。
 
 ```sh
-# 构建 Zotero 完整版安装包（输出至 dist/yuewei-0.2.1.xpi）
+# 构建 Zotero 完整版安装包（输出至 dist/yuewei-0.2.2.xpi）
 python scripts/build.py
 
 # 运行核心逻辑、主题与密钥隔离测试

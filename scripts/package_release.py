@@ -1,5 +1,6 @@
 """Prepare the full source archive and verified GitHub Release assets."""
 import argparse
+import hashlib
 import io
 import json
 import re
@@ -13,12 +14,12 @@ sys.dont_write_bytecode = True
 from build import CHARACTERS, ROOT, RUNTIME, archive_bytes, build, checksum, get_version, read_file, runtime_files
 
 TESTS = ("tests/core.test.cjs", "tests/themes.test.cjs", "tests/chat-key.test.cjs",
-         "tests/source-links.test.cjs", "tests/source-context.test.cjs")
+         "tests/source-links.test.cjs", "tests/source-context.test.cjs", "tests/update-policy.test.cjs")
 
 REPOSITORY = (
     ".gitattributes", ".gitignore", ".github/workflows/ci.yml", "package.json",
     "CHANGELOG.md", "LICENSE", "PRIVACY.md", "docs/RELEASING.md",
-    "README.md", "README.en.md", "docs/screens/reading-public.webp", "docs/releases/v0.2.0.md",
+    "README.md", "README.en.md", "docs/screens/reading-public.webp", "docs/releases/v0.2.0.md", "docs/releases/v0.2.1.md",
     "scripts/build.py", "scripts/package_release.py", *TESTS,
     "tests/mock-api.cjs", "tests/prepare-native-smoke.py",
     "tests/native-smoke-bootstrap.js", "tests/native-restart-bootstrap.js",
@@ -101,6 +102,24 @@ def write_tree(destination, files):
         path.write_bytes(data)
 
 
+def update_manifest(xpi, data):
+    with ZipFile(io.BytesIO(data)) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+    app = manifest["applications"]["zotero"]
+    release_url = "https://github.com/Dartagnannn/zotero-yuewei/releases"
+    if app["update_url"] != release_url + "/latest/download/updates.json":
+        raise ValueError("XPI update_url must point to the published update manifest")
+    version = manifest["version"]
+    entry = {
+        "version": version,
+        "update_link": f"{release_url}/download/v{version}/{xpi.name}",
+        "update_hash": "sha256:" + hashlib.sha256(data).hexdigest(),
+        "applications": {"zotero": {key: app[key] for key in ("strict_min_version", "strict_max_version")}},
+    }
+    feed = {"addons": {app["id"]: {"updates": [entry]}}}
+    return (json.dumps(feed, indent=2) + "\n").encode("utf-8")
+
+
 def prepare(output, export_tree=None):
     version = get_version()
     files = source_files(runtime_files("full"), version)
@@ -110,12 +129,13 @@ def prepare(output, export_tree=None):
     source_zip = archive_bytes(files)
     check_build_from_zip(source_zip, xpi)
     xpi_bytes = xpi.read_bytes()
-    checks = checksum(xpi.name, xpi_bytes)
+    updates = update_manifest(xpi, xpi_bytes)
+    checks = checksum(xpi.name, xpi_bytes) + checksum("updates.json", updates)
     if export_tree is not None:
         write_tree(export_tree, files)
-    write_tree(output / "full-assets", {xpi.name: xpi_bytes, "SHA256SUMS.txt": checks.encode("ascii")})
+    write_tree(output / "full-assets", {xpi.name: xpi_bytes, "updates.json": updates, "SHA256SUMS.txt": checks.encode("ascii")})
     (output / source_name).write_bytes(source_zip)
-    all_checks = checksum(source_name, source_zip) + checksum("full-assets/" + xpi.name, xpi_bytes)
+    all_checks = checksum(source_name, source_zip) + checksum("full-assets/" + xpi.name, xpi_bytes) + checksum("full-assets/updates.json", updates)
     (output / "SHA256SUMS.txt").write_bytes(all_checks.encode("ascii"))
     print(f"Verified full source and XPI. Output: {output}")
 

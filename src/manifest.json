@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "阅微 · 论文助手",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "右键论文，深入预读、精读、分析实验并持续讨论。使用你自己的 API。",
   "author": "Yuewei",
   "icons": {
@@ -11,7 +11,7 @@
   "applications": {
     "zotero": {
       "id": "yuewei@paper.local",
-      "update_url": "https://yuewei.invalid/updates.json",
+      "update_url": "https://github.com/Dartagnannn/zotero-yuewei/releases/latest/download/updates.json",
       "strict_min_version": "10.0",
       "strict_max_version": "10.*"
     }

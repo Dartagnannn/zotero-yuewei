@@ -13,11 +13,8 @@
     }
     async startup() {
       const { Zotero } = this.env;
-      // This local preview release is updated by installing a new XPI.
-      // Zotero requires an HTTPS update_url even without a hosted update service.
-      const { AddonManager } = this.env.ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
-      const addon = await AddonManager.getAddonByID(this.pluginID);
-      if (addon) addon.applyBackgroundUpdates = AddonManager.AUTOUPDATE_DISABLE;
+      try { await this.migrateAutomaticUpdates(); }
+      catch (error) { Zotero.logError(error); }
       for (const win of Zotero.getMainWindows()) this.loadWindow(win);
       const icon = 'chrome://yuewei/content/icon.svg';
       this.notifierID = Zotero.Notifier.registerObserver({ notify: (event, type) => {
@@ -56,6 +53,23 @@
       await Zotero.PreferencePanes.register({ pluginID: this.pluginID, id: 'yuewei-preferences', label: '阅微',
         src: 'content/preferences.xhtml', scripts: ['content/preferences.js'], stylesheets: ['content/panel.css'], image: icon });
       this.ready = true;
+    }
+    async migrateAutomaticUpdates() {
+      const { Zotero, ChromeUtils } = this.env;
+      const pref = 'extensions.yuewei.nativeUpdateMigrationDone';
+      if (Zotero.Prefs.get(pref, true) === true) return;
+      const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
+      const addon = await AddonManager.getAddonByID(this.pluginID);
+      if (!addon) return;
+
+      // Pre-0.2.2 versions forced automatic updates off on every startup.
+      // Zotero preserves this setting on upgrade and records no source for it.
+      // On an upgraded install, restore its global default once, then respect
+      // all future choices. Fresh installs already have the native default.
+      if (addon.applyBackgroundUpdates === AddonManager.AUTOUPDATE_DISABLE && addon.updateDate > addon.installDate) {
+        addon.applyBackgroundUpdates = AddonManager.AUTOUPDATE_DEFAULT;
+      }
+      Zotero.Prefs.set(pref, true, true);
     }
     loadWindow(win) {
       if (this.disposed || this.windows.has(win)) return;

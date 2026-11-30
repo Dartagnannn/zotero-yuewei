@@ -9,7 +9,7 @@
 Full-text paper discussions without silent truncation · Clickable citations that highlight the PDF (with native PDF2zh bilingual support) · One-click export using your own Obsidian template
 
 <p>
-  <a href="https://github.com/Dartagnannn/zotero-yuewei/releases"><img src="https://img.shields.io/badge/Release-v0.2.1-196553?style=flat-square" alt="Release v0.2.1" /></a>
+  <a href="https://github.com/Dartagnannn/zotero-yuewei/releases"><img src="https://img.shields.io/badge/Release-v0.2.2-196553?style=flat-square" alt="Release v0.2.2" /></a>
   <img src="https://img.shields.io/badge/Zotero-10-CC2936?style=flat-square" alt="Zotero 10" />
   <a href="https://github.com/Dartagnannn/zotero-yuewei/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dartagnannn/zotero-yuewei/ci.yml?style=flat-square&label=CI" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563EB?style=flat-square" alt="MIT License" /></a>
@@ -63,7 +63,7 @@ Full-text paper discussions without silent truncation · Clickable citations tha
 ## Quick Start
 
 1. **Install the XPI**
-   Download **`yuewei-0.2.1.xpi`** from [Releases](https://github.com/Dartagnannn/zotero-yuewei/releases). In Zotero 10, open **Tools → Plugins**, click the gear icon, choose **Install Plugin From File…**, and select the file.
+   Download **`yuewei-0.2.2.xpi`** from [Releases](https://github.com/Dartagnannn/zotero-yuewei/releases). In Zotero 10, open **Tools → Plugins**, click the gear icon, choose **Install Plugin From File…**, and select the file.
 2. **Connect your own API**
    Open **Tools → `阅微 · API 设置`** (or click the settings icon at the top right of the sidebar). Enter any **OpenAI Chat Completions–compatible** base URL and API key (for example `https://api.deepseek.com/v1`, OpenAI, OpenRouter, or a local server such as `http://127.0.0.1:11434/v1`; leave the key blank for unauthenticated local endpoints). Click **Fetch Models (`获取模型`)** to pick from the searchable list—or enter a model ID manually—run **Test Connection (`测试连接`)**, then click **Save (`保存设置`)**.
 3. **Open a paper and start discussing**
@@ -171,7 +171,7 @@ Clear boundaries upfront—no surprises when you use it:
 | **No proxy servers** | Yuewei has no accounts, telemetry, or relay servers. Paper text, reading preferences, templates, conversation history, and questions go directly to your chosen chat API; recordings go only to your configured transcription API. Providers may bill by usage. See [PRIVACY.md](PRIVACY.md). |
 | **Keys & local storage** | Chat and voice API keys are stored per endpoint URL in Zotero's native password manager, allowing separate keys for different API prefixes on the same domain. Local sessions and `.bak` backups live in `<Zotero Data Directory>/yuewei/conversations/`. Zotero child notes follow library sync settings—notes in shared group libraries may be visible to group members. |
 | **Reading boundaries** | Reads the text layer of locally downloaded PDFs (table text and figure captions are included; **figure pixels are not sent**). OCR scanned PDFs first. If full text + history exceeds a model's context window, switch to a larger-context model—Yuewei **never** silently truncates papers. |
-| **Compatibility & updates** | Targets **Zotero 10**, updated manually via [GitHub Releases](https://github.com/Dartagnannn/zotero-yuewei/releases). Version history is tracked in [CHANGELOG.md](CHANGELOG.md). |
+| **Compatibility & updates** | Supports **Zotero 10**. Starting with 0.2.2, Zotero can periodically check for and install compatible releases when automatic plugin updates are enabled. Users of 0.2.1 or earlier need to install 0.2.2 once to start receiving updates. See the [changelog](CHANGELOG.md). |
 
 ---
 
@@ -180,7 +180,7 @@ Clear boundaries upfront—no surprises when you use it:
 Building requires **Python 3.9+**; running unit tests requires **Node.js 22+**. Runtime dependencies (`markdown-it`, `KaTeX`) are already bundled—no `npm install` needed.
 
 ```sh
-# Build the full Zotero package -> dist/yuewei-0.2.1.xpi
+# Build the full Zotero package -> dist/yuewei-0.2.2.xpi
 python scripts/build.py
 
 # Run core, theme, and per-endpoint key isolation tests

@@ -12,12 +12,13 @@ from zipfile import ZipFile
 sys.dont_write_bytecode = True
 from build import CHARACTERS, ROOT, RUNTIME, archive_bytes, build, checksum, get_version, read_file, runtime_files
 
-TESTS = ("tests/core.test.cjs", "tests/themes.test.cjs", "tests/chat-key.test.cjs")
+TESTS = ("tests/core.test.cjs", "tests/themes.test.cjs", "tests/chat-key.test.cjs",
+         "tests/source-links.test.cjs", "tests/source-context.test.cjs")
 
 REPOSITORY = (
     ".gitattributes", ".gitignore", ".github/workflows/ci.yml", "package.json",
     "CHANGELOG.md", "LICENSE", "PRIVACY.md", "docs/RELEASING.md",
-    "docs/screens/reading-public.webp",
+    "README.md", "README.en.md", "docs/screens/reading-public.webp", "docs/releases/v0.2.0.md",
     "scripts/build.py", "scripts/package_release.py", *TESTS,
     "tests/mock-api.cjs", "tests/prepare-native-smoke.py",
     "tests/native-smoke-bootstrap.js", "tests/native-restart-bootstrap.js",
@@ -26,8 +27,6 @@ REPOSITORY = (
 
 def source_files(runtime, version):
     files = {name: read_file(ROOT, name) for name in REPOSITORY}
-    if (ROOT / "README.md").is_file():
-        files["README.md"] = read_file(ROOT, "README.md")
     for name, data in runtime.items():
         if name not in ("LICENSE", "PRIVACY.md", "ARTWORK.md"):
             files["src/" + name] = data

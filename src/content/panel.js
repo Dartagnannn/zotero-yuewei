@@ -524,10 +524,13 @@
           newTurn = wrapper;
           question.textContent = turn.task === 'chat' ? turn.question : bridge.tasks[turn.task]?.title || turn.question;
         }
-        if (record.previous !== turn.answer) {
-          if (turn.answer) patchAnswer(record.answer, bridge.markdown(turn.answer, doc, turn.sourcePages));
+        const source = bridge.sourceContext?.(turn) || { sourcePages: turn.sourcePages || 0 };
+        if (record.previous !== turn.answer || record.sections !== source.sections || record.sourcePages !== source.sourcePages) {
+          if (turn.answer) patchAnswer(record.answer, bridge.markdown(turn.answer, doc, source));
           else if (turn.status === 'pending') setHTML(record.answer, '<div class="yw-waiting" aria-label="等待模型回答"><span></span><span></span><span></span></div>');
           record.previous = turn.answer;
+          record.sections = source.sections;
+          record.sourcePages = source.sourcePages;
         }
         if (!turn.answer && turn.status !== 'pending' && record.answer.firstChild) record.answer.replaceChildren();
         text(record.ending, turn.status === 'stopped' ? (turn.interrupted ? '上次生成中断 · 已恢复保存的内容，可继续追问' : '已停止 · 已生成内容已保留') : turn.status === 'error' ? '本次生成未完成 · 已有内容已保留' : turn.finishReason === 'length' ? '模型达到输出上限，可继续追问“接着讲”' : '');
@@ -546,7 +549,7 @@
         event.preventDefault();
         if (link.dataset.sourcePage) {
           try {
-            const notice = await bridge.openSource(link.closest('.yw-turn')?.dataset.turnId, Number(link.dataset.sourcePage), link.dataset.sourceQuote);
+            const notice = await bridge.openSource(link.closest('.yw-turn')?.dataset.turnId, Number(link.dataset.sourcePage), link.dataset.sourceQuote, link.dataset.sourceSection);
             if (notice) toast(notice);
           }
           catch (error) { toast(error.message); }

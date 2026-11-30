@@ -9,7 +9,7 @@
 全文不截断讨论 · 点击引用高亮回溯原文（原生适配 PDF2zh 中文栏） · 复用自己的 Obsidian 模板一键成稿
 
 <p>
-  <a href="https://github.com/Dartagnannn/zotero-yuewei/releases"><img src="https://img.shields.io/badge/Release-v0.2.0-196553?style=flat-square" alt="Release v0.2.0" /></a>
+  <a href="https://github.com/Dartagnannn/zotero-yuewei/releases"><img src="https://img.shields.io/badge/Release-v0.2.1-196553?style=flat-square" alt="Release v0.2.1" /></a>
   <img src="https://img.shields.io/badge/Zotero-10-CC2936?style=flat-square" alt="Zotero 10" />
   <a href="https://github.com/Dartagnannn/zotero-yuewei/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dartagnannn/zotero-yuewei/ci.yml?style=flat-square&label=CI" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563EB?style=flat-square" alt="MIT License" /></a>
@@ -60,7 +60,7 @@
 ## 三步上手
 
 1. **安装 XPI**
-   前往 [Releases](https://github.com/Dartagnannn/zotero-yuewei/releases) 下载 **`yuewei-0.2.0.xpi`**。在 Zotero 10 打开 **工具 → 插件**，点右上角齿轮，选择 **从文件安装插件** 并选中该文件。
+   前往 [Releases](https://github.com/Dartagnannn/zotero-yuewei/releases) 下载 **`yuewei-0.2.1.xpi`**。在 Zotero 10 打开 **工具 → 插件**，点右上角齿轮，选择 **从文件安装插件** 并选中该文件。
 2. **填入你自己的 API**
    打开 **工具 → 阅微 · API 设置**（或点侧栏右上角设置图标），填入任意 **OpenAI Chat Completions 兼容**接口地址与 API Key（例如 `https://api.deepseek.com/v1`、OpenAI、OpenRouter、各类中转站，或 `http://127.0.0.1:11434/v1` 等本地服务；本地无需鉴权时 Key 可留空）。点 **获取模型** 从列表选择（模型多时可直接搜索，也支持手动输入模型 ID），**测试连接** 通过后点 **保存设置**。
 3. **打开论文开始聊**
@@ -92,6 +92,7 @@
 看到某个结论拿不准，直接在下面追问：「去掉这个模块时，训练超参也跟着改了吗？给出作者写对照条件的原句和页码。」
 
 - **点一下跳页，唯一匹配时直接高亮**：回答中的引用绑定了 PDF 实际页码和原文连续短语。点击即可打开对应 PDF 页；短语在该页能唯一匹配时会自动高亮原文；若仅标了页码或短语多次出现，则只定位到页，不乱高亮。
+- **旧回答里的章节号也能点**：打开已有讨论后，阅微会用 PDF 中的章节标题核对 `§3.4`、`§5.3–5.4` 等引用。点击章节号即可跳转，范围的两端可分别点击。像「论文 §3.4 还提到**权重共享**」这样与单一章节明确关联的粗体词，也可以点击。
 - **原生适配 PDF2zh 中英对照**：很多中文研究者会用 PDF2zh 生成双语对照版（如 `paper.compare.pdf`、`paper.crop_compare.pdf`）。如果同一文献条目下已有这类附件，阅微会自动核对页数并抽查多页中英文特征；确认是同一版本后，点引用会**优先打开对照版并自动对准中文那一栏**。若两份文件对不上，仍稳妥跳回原版 PDF。
 - **切去核对，对话不断线**：从原版跳到对照版看原文时，侧栏会保留刚才的完整讨论，不用切回去找记录。
 
@@ -176,7 +177,7 @@ tags: [组会]
 构建需要 **Python 3.9+**，运行测试需要 **Node.js 22+**。运行时依赖（`markdown-it`、`KaTeX`）已随源码提供，无需联网安装额外依赖。
 
 ```sh
-# 构建 Zotero 完整版安装包（输出至 dist/yuewei-0.2.0.xpi）
+# 构建 Zotero 完整版安装包（输出至 dist/yuewei-0.2.1.xpi）
 python scripts/build.py
 
 # 运行核心逻辑、主题与密钥隔离测试

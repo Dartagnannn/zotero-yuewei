@@ -1,12 +1,12 @@
 {
   "name": "zotero-yuewei",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A reading and discussion assistant for Zotero 10.",
   "license": "MIT",
   "engines": { "node": ">=22" },
   "scripts": {
-    "test": "node --test tests/core.test.cjs tests/themes.test.cjs tests/chat-key.test.cjs",
+    "test": "node --test tests/core.test.cjs tests/themes.test.cjs tests/chat-key.test.cjs tests/source-links.test.cjs tests/source-context.test.cjs",
     "build": "python scripts/build.py",
     "release:prepare": "python scripts/package_release.py"
   }

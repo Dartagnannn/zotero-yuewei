@@ -205,6 +205,7 @@
       const view = { root, win, item: null, session: null, request: 0, settingsOnly, error: '' };
       const bridge = {
         tasks: this.core.tasks, markdown: this.markdown, settingsOnly,
+        sourceContext: turn => this.sourceContext(view.session, turn),
         getTheme: () => this.getTheme(), setTheme: id => this.setTheme(id),
         chatEndpointKey: address => { try { return this.core.endpointURL(address); } catch (_) { return ''; } },
         getSettings: async () => {
@@ -223,7 +224,7 @@
         stop: () => this.jobs.get(view.session?.id)?.controller.abort(),
         copy: () => { if (!view.session) throw new Error('请先选择论文。'); const text = [...view.session.turns].reverse().find(turn => turn.answer)?.answer || ''; this.env.Cc['@mozilla.org/widget/clipboardhelper;1'].getService(this.env.Ci.nsIClipboardHelper).copyString(text); },
         saveNote: async () => { const id = await this.saveNote(view.session); await this.showPane(win); return id; }, export: () => this.export(view.session, win),
-        openSource: (turnID, page, quote) => this.openSource(view, turnID, page, quote),
+        openSource: (turnID, page, quote, section) => this.openSource(view, turnID, page, quote, section),
         voiceConfig: () => this.getConfig(),
         openRecorder: this.env.Zotero.isWin ? signal => this.env.YueweiWindowsVoice.open(this.env, win, signal) : null,
         transcribe: (config, form, signal) => this.transcribe(config, form, signal, win),
@@ -251,6 +252,7 @@
         const session = await this.sessionFor(item);
         if (request !== view.request || this.disposed || !this.views.has(view)) return;
         view.session = session; view.error = ''; this.update(view);
+        this.restoreSourceLinks(view, session, request).catch(error => this.env.Zotero.debug('Yuewei: could not index saved references: ' + error.message));
       }
       catch (error) { if (request === view.request && this.views.has(view)) { view.session = null; view.error = error.message; this.update(view); } }
     }
@@ -393,21 +395,63 @@
       note.setNote(body.innerHTML); await note.saveTx();
       return note.key;
     }
+    sourceContext(session, turn) {
+      if (!session) return null;
+      const key = turn.sourceKey || session.attachmentKey;
+      const paper = this.extractions.get(session.libraryID + '-' + key)?.paper;
+      if (!paper) return { sourcePages: turn.sourcePages || 0 };
+      if (!paper.pageTexts || (turn.sourcePages && paper.pages !== turn.sourcePages)) return { sourcePages: 0 };
+      return { sourcePages: paper.pages, sections: paper.sections };
+    }
+    async citationAttachment(session, sourceKey) {
+      const item = await this.env.Zotero.Items.getByLibraryAndKeyAsync(session.libraryID, sourceKey || session.attachmentKey);
+      if (!item?.isPDFAttachment() || item.deleted ||
+          (item.id !== session.attachmentID && (!session.parentID || item.parentID !== session.parentID))) {
+        throw new Error('这条引用对应的 PDF 附件已移动或不可用。');
+      }
+      return item;
+    }
+    async restoreSourceLinks(view, session, request) {
+      const keys = new Set(session.turns.filter(t => t.answer).map(t => t.sourceKey || session.attachmentKey));
+      for (const key of keys) {
+        if (view.request !== request || view.session !== session || this.disposed) return;
+        try {
+          const item = await this.citationAttachment(session, key);
+          await this.extract({ attachmentID: item.id, title: session.title });
+        } catch (error) {
+          this.env.Zotero.debug('Yuewei: reference index unavailable for attachment ' + key + ': ' + error.message);
+          continue;
+        }
+        if (view.request === request && view.session === session && !this.disposed) this.update(view);
+      }
+    }
     async extract(session, onStatus) {
       const attachment = await this.env.Zotero.Items.getAsync(session.attachmentID), path = await attachment.getFilePathAsync();
       if (!path || !await this.env.IOUtils.exists(path)) throw new Error('PDF 尚未下载到本机，或文件路径已失效。请先在 Zotero 中下载或重新定位附件。');
       const stat = await this.env.IOUtils.stat(path), fingerprint = path + ':' + stat.lastModified + ':' + stat.size;
       const cacheKey = this.core.sessionKey(attachment);
       const cached = this.extractions.get(cacheKey);
-      if (cached?.fingerprint === fingerprint) return cached.paper;
+      if (cached?.fingerprint === fingerprint) return cached.paper || cached.pending;
       onStatus?.('正在提取 PDF 全文…');
+      const entry = { fingerprint };
+      entry.pending = this.extractPaper(attachment, session.title);
+      this.extractions.set(cacheKey, entry);
+      try {
+        entry.paper = await entry.pending;
+        return entry.paper;
+      } catch (error) {
+        if (this.extractions.get(cacheKey) === entry) this.extractions.delete(cacheKey);
+        throw error;
+      } finally { delete entry.pending; }
+    }
+    async extractPaper(attachment, title) {
       const result = await this.env.Zotero.PDFWorker.getFullText(attachment.id, null, true);
       if (!result?.text || result.text.trim().length < 20) throw new Error('这个 PDF 没有可提取的正文，可能是扫描件。请先进行 OCR，再重新分析。');
       if (result.totalPages && result.extractedPages < result.totalPages) throw new Error(`只提取到 ${result.extractedPages}/${result.totalPages} 页，未发送不完整正文。请检查 PDF。`);
-      const paper = { title: session.title, text: result.text, pages: result.totalPages || result.extractedPages || null,
-        pageTexts: this.env.YueweiSources.splitPages(result), attachmentKey: attachment.key,
+      const pageTexts = this.env.YueweiSources.splitPages(result);
+      return { title, text: result.text, pages: result.totalPages || result.extractedPages || null,
+        pageTexts, sections: pageTexts ? this.env.YueweiSources.buildSectionIndex(pageTexts) : null, attachmentKey: attachment.key,
         compare: this.isCompare(attachment) };
-      this.extractions.set(cacheKey, { fingerprint, paper }); return paper;
     }
     isCompare(attachment) {
       const pattern = this.env.YueweiSources.compareFile;
@@ -430,21 +474,29 @@
       }
       return source;
     }
-    async openSource(view, turnID, pageNumber, quote) {
+    async openSource(view, turnID, pageNumber, quote, section) {
       const { session, win } = view;
       const turn = session?.turns.find(value => value.id === turnID);
-      if (!turn?.sourcePages || !Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > turn.sourcePages) {
+      if (!turn || !Number.isInteger(pageNumber) || pageNumber < 1 || (turn.sourcePages && pageNumber > turn.sourcePages)) {
         throw new Error('这条引用的 PDF 页码无法核验。');
       }
       const { Zotero } = this.env;
-      const source = await Zotero.Items.getByLibraryAndKeyAsync(session.libraryID, turn.sourceKey);
-      if (!source?.isPDFAttachment() || source.deleted || (source.id !== session.attachmentID && source.parentID !== session.parentID)) {
-        throw new Error('这条引用对应的 PDF 附件已移动或不可用。');
-      }
+      const source = await this.citationAttachment(session, turn.sourceKey);
       let paper = await this.extract({ attachmentID: source.id, title: session.title });
-      if (paper.pages !== turn.sourcePages) throw new Error('附件的页数已变化，请重新生成引用。');
+      if (turn.sourcePages && paper.pages !== turn.sourcePages) throw new Error('附件的页数已变化，请重新生成引用。');
+      if (!paper.pageTexts || pageNumber > paper.pages) throw new Error('这条引用的 PDF 页码无法核验。');
+      if (section) {
+        const heading = paper.sections?.[section];
+        if (!heading) throw new Error('当前 PDF 无法唯一确定 §' + section + ' 的位置。');
+        pageNumber = heading.page;
+        quote = heading.quote;
+      }
       // A translation may have been attached after this answer was generated.
       if (!paper.compare && source.id === session.attachmentID) paper = await this.preparePaper(session);
+      if (section && paper.sections?.[section]) {
+        pageNumber = paper.sections[section].page;
+        quote = paper.sections[section].quote;
+      }
       const target = await Zotero.Items.getByLibraryAndKeyAsync(session.libraryID, paper.attachmentKey);
       if (view.session !== session) return '';
       const main = Zotero.getMainWindow();

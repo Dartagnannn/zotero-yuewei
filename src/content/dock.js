@@ -49,7 +49,7 @@
     }
     function hide() {
       const returnToToolbar = !destroyed && dock.contains(doc.activeElement);
-      view.ui.cancelVoice(); open = false; dock.hidden = true; splitter.hidden = true; toggle?.setAttribute('aria-expanded', 'false');
+      view.sourceRequest++; view.ui.cancelVoice(); open = false; dock.hidden = true; splitter.hidden = true; toggle?.setAttribute('aria-expanded', 'false');
       if (nativeCollapsed !== undefined && win.ZoteroPane?.itemPane) win.ZoteroPane.itemPane.collapsed = nativeCollapsed;
       nativeCollapsed = undefined;
       if (returnToToolbar) toggle?.focus({ preventScroll: true });

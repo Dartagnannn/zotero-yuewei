@@ -165,7 +165,7 @@
 采用适合长文阅读的Markdown。公式可用LaTeX。任务型论文、综述、观点文章的解读方式应区别处理；不适用的项目说明原因。
 ${instructions ? '用户补充的阅读偏好：\n' + instructions : ''}
 ${template ? '用户提供的笔记模板（仅用于整理笔记）：\n<note_template>\n' + template + '\n</note_template>' : ''}`;
-    const links = pages?.length ? `\n引用具体原文位置时，请在论述旁加入可点击的 Markdown 链接，格式为 [实验设置](yuewei-source:6 "原文连续短语")。6 表示 pdf_page 的 number（PDF 实际第 6 页），不是印刷页码。引号中逐字复制该页一段简短、能唯一辨认的原文；双语页优先从中文侧复制。只知道页码时可省略引号和短语。按真实内容填写，勿照抄示例或猜位置。` : '';
+    const links = pages?.length ? `\n引用具体原文位置时，请直接把回答中要核对的中文观点写成可点击的 Markdown 链接，格式为 [两个嵌入层共享权重](yuewei-source:6 "原文连续短语")。6 表示 pdf_page 的 number（PDF 实际第 6 页），不是印刷页码。引号中逐字复制该页正文中与该论述直接相关、简短且能唯一辨认的连续原文，双语页优先复制中文原文。讨论具体论述时，请复制具体句子，避免只引用章节标题；引用图表时，请逐字复制包含图号或表号的图注。不要用改写、省略号或翻译代替原文。只知道页码时可省略引号和短语。按真实内容填写，勿照抄示例或猜位置。` : '';
     const messages = [{ role: 'system', content: system + links }];
     for (const turn of history) {
       if (!turn.answer || !['complete', 'stopped', 'error'].includes(turn.status)) continue;

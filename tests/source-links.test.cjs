@@ -111,3 +111,102 @@ test('the bilingual heading quote supplies an exact highlight on the Chinese sid
   assert.equal(result.chinese, true);
   assert.ok(result.rects.every(rect => rect[0] >= 200));
 });
+
+test('figure and table references resolve verified bilingual captions and distinct compound numbers', () => {
+  const figures = sources.buildFigureIndex([
+    'Figure 1: Transformer architecture.\n图 1：Transformer 模型架构。\n如图2所示。',
+    'Figure 2: Multi-head attention.\n图 2：多头注意力。\nTable 2: Results.\n表2：实验结果。',
+    '图 2-3：局部特征对比。\n图 9：重复图注。',
+    '图 9：冲突图注。'
+  ]);
+  assert.deepEqual(figures, {
+    'figure:1': { page: 1, quote: '图 1:Transformer 模型架构。' },
+    'figure:2': { page: 2, quote: '图 2:多头注意力。' },
+    'table:2': { page: 2, quote: '表2:实验结果。' },
+    'figure:2-3': { page: 3, quote: '图 2-3:局部特征对比。' }
+  });
+  const text = '图 １、Fig. 2、表2，以及图2-3和图9。';
+  assert.deepEqual(sources.sourceReferences(text, { sourcePages: 4, figures }).map(ref => [text.slice(ref.start, ref.end), ref.page, ref.figure]), [
+    ['图 １', 1, 'figure:1'], ['Fig. 2', 2, 'figure:2'], ['表2', 2, 'table:2'], ['图2-3', 3, 'figure:2-3']
+  ]);
+  const links = renderedLinks(render('**多头注意力**见图2。表2展示结果。', { sourcePages: 4, figures }));
+  assert.deepEqual(links.map(link => [link.label, link.attributes['data-source-figure'], link.attributes['data-source-quote'], link.attributes['data-source-topic']]), [
+    ['<strong>多头注意力</strong>', 'figure:2', figures['figure:2'].quote, '多头注意力'],
+    ['图2', 'figure:2', figures['figure:2'].quote, '多头注意力'],
+    ['表2', 'table:2', figures['table:2'].quote, undefined]
+  ]);
+  assert.deepEqual(sources.resolveReference({ pageTexts: ['第一张图', '图 2：多头注意力。'], figures }, { page: 2, figure: 'figure:2', topic: '多头注意力' }), { ...figures['figure:2'], kind: 'caption' });
+});
+
+test('the resolver prefers an exact Chinese passage and expands only unambiguous short omissions', () => {
+  const text = '3.4 嵌入与 Softmax\n我们将输入标记映射为向量。\n在我们的模型中，两个嵌入层与softmax前的线性变换共享同一个权重矩阵，这与[30]类似。';
+  const paper = { pageTexts: [text], sections: sources.buildSectionIndex([text]) };
+  const quote = '两个嵌入层与softmax前的线性变换';
+  assert.deepEqual(sources.resolveReference(paper, { page: 1, quote, section: '3.4' }), { page: 1, quote, kind: 'exact' });
+  assert.deepEqual(sources.resolveReference(paper, { page: 1, quote: '两个嵌入层……同一个权重矩阵' }), {
+    page: 1, quote: '两个嵌入层与softmax前的线性变换共享同一个权重矩阵', kind: 'exact'
+  });
+  assert.deepEqual(sources.resolveReference({ pageTexts: [text + '。另一个描述提到同一个权重矩阵。'] }, { page: 1, quote: '两个嵌入层……同一个权重矩阵' }), { page: 1, quote: '', kind: 'page' });
+});
+
+test('a cited bold topic locates a unique Chinese sentence within its section even on a later physical page', () => {
+  const pageTexts = [
+    '3.4 Embeddings and Softmax\n3.4 嵌入与 Softmax\n我们将输入标记映射为向量。',
+    '在我们的模型中,两个嵌入层与softmax前的线性变换共享同一个权重矩阵,这与[30]类似。\n4 Why Self-Attention\n4 为什么采用自注意力\n接下来的章节也讨论权重共享。',
+    '看到权重共享也不要误跳。'
+  ];
+  const paper = { pageTexts, sections: sources.buildSectionIndex(pageTexts) };
+  const ref = { section: '3.4', page: 1, quote: paper.sections['3.4'].quote, topic: '权重共享' };
+  assert.deepEqual(sources.resolveReference(paper, ref), {
+    page: 2, quote: '在我们的模型中,两个嵌入层与softmax前的线性变换共享同一个权重矩阵,这与[30]类似。', kind: 'paragraph'
+  });
+  const links = renderedLinks(render('论文 §3.4 还提到**权重共享**。', { sourcePages: 3, sections: paper.sections }));
+  assert.deepEqual(links.map(link => link.attributes['data-source-topic']), ['权重共享', '权重共享']);
+  pageTexts[0] += '\n编码器的两个层也共享权重参数。';
+  assert.deepEqual(sources.resolveReference(paper, ref), { ...paper.sections['3.4'], kind: 'section' });
+  assert.deepEqual(sources.resolveReference(paper, { page: 1, quote: '根本没有出现的句子' }), { page: 1, quote: '', kind: 'page' });
+});
+
+test('standalone figure labels and saved figure links use the verified caption, including captions without a colon', () => {
+  const pageTexts = [
+    '图 1 所示内容很重要。\n表 2 汇总了我们的结果。',
+    'Figure 1: Central region.\n图 1 中心区域的注意力分布。\n表 2 各模型计算开销',
+    '表 2 中的结果表明这一点。\n表 3 ...... 5'
+  ];
+  const figures = sources.buildFigureIndex(pageTexts);
+  assert.deepEqual(figures, {
+    'figure:1': { page: 2, quote: '图 1 中心区域的注意力分布。' },
+    'table:2': { page: 2, quote: '表 2 各模型计算开销' }
+  });
+  const links = renderedLinks(render('图 1。\n\n[表 2](yuewei-source:1 "Original English text")', { sourcePages: 3, figures }));
+  assert.deepEqual(links.map(link => [link.label, link.attributes['data-source-page'], link.attributes['data-source-figure'], link.attributes['data-source-quote']]), [
+    ['图 1', '2', 'figure:1', figures['figure:1'].quote],
+    ['表 2', '2', 'table:2', figures['table:2'].quote]
+  ]);
+});
+
+test('a plain Chinese claim uses its unique physical page citation without guessing across multiple citations or non-prose tokens', () => {
+  const links = renderedLinks(render('权重共享（见 PDF 第2页）。\n\n第2页指出权重共享。\n\n共同的论点见第2页、§9.7。\n\n`权重共享`见第2页。\n\n[外部权重共享](https://example.com)见第2页。\n\n$\\text{权重共享}$见第2页。'));
+  assert.deepEqual(links.filter(link => link.attributes['data-source-page']).map(link => [link.label, link.attributes['data-source-topic']]), [
+    ['权重共享', '权重共享'], ['PDF 第2页', '权重共享'],
+    ['第2页', '权重共享'], ['权重共享', '权重共享'],
+    ['第2页', undefined], ['第2页', undefined], ['第2页', undefined], ['第2页', undefined]
+  ]);
+});
+
+test('saved Chinese topic links use matching Chinese passages before an older English citation, preserving exact Chinese quotations', () => {
+  const quote = 'In our model, we share the same weight matrix.';
+  const chinese = '在我们的模型中，两个嵌入层共享同一个权重矩阵。';
+  const pageTexts = [quote + '\n' + chinese + '\n我们还提出了其他方法。'];
+  const paper = { pageTexts };
+  const [link] = renderedLinks(render(`[权重共享](yuewei-source:1 "${quote}")`, 1));
+  const topic = link.attributes['data-source-topic'];
+  assert.equal(topic, '权重共享');
+  assert.deepEqual(sources.resolveReference(paper, { page: 1, quote, topic }), {
+    page: 1, quote: chinese.normalize('NFKC'), kind: 'paragraph'
+  });
+  const explicit = '两个嵌入层共享同一个权重矩阵';
+  assert.deepEqual(sources.resolveReference(paper, { page: 1, quote: explicit, topic: '其他方法' }), {
+    page: 1, quote: explicit, kind: 'exact'
+  });
+});

@@ -14,12 +14,14 @@ sys.dont_write_bytecode = True
 from build import CHARACTERS, ROOT, RUNTIME, archive_bytes, build, checksum, get_version, read_file, runtime_files
 
 TESTS = ("tests/core.test.cjs", "tests/themes.test.cjs", "tests/chat-key.test.cjs",
-         "tests/source-links.test.cjs", "tests/source-context.test.cjs", "tests/update-policy.test.cjs")
+         "tests/source-links.test.cjs", "tests/source-context.test.cjs", "tests/update-policy.test.cjs",
+         "tests/obsidian.test.cjs", "tests/figure-position.test.cjs", "tests/source-navigation.test.cjs")
 
 REPOSITORY = (
     ".gitattributes", ".gitignore", ".github/workflows/ci.yml", "package.json",
     "CHANGELOG.md", "LICENSE", "PRIVACY.md", "docs/RELEASING.md",
     "README.md", "README.en.md", "docs/screens/reading-public.webp", "docs/releases/v0.2.0.md", "docs/releases/v0.2.1.md",
+    "docs/releases/v0.2.2.md",
     "scripts/build.py", "scripts/package_release.py", *TESTS,
     "tests/mock-api.cjs", "tests/prepare-native-smoke.py",
     "tests/native-smoke-bootstrap.js", "tests/native-restart-bootstrap.js",
@@ -135,7 +137,7 @@ def prepare(output, export_tree=None):
         write_tree(export_tree, files)
     write_tree(output / "full-assets", {xpi.name: xpi_bytes, "updates.json": updates, "SHA256SUMS.txt": checks.encode("ascii")})
     (output / source_name).write_bytes(source_zip)
-    all_checks = checksum(source_name, source_zip) + checksum("full-assets/" + xpi.name, xpi_bytes) + checksum("full-assets/updates.json", updates)
+    all_checks = checksum(source_name, source_zip) + checksum(xpi.name, xpi_bytes) + checksum("updates.json", updates)
     (output / "SHA256SUMS.txt").write_bytes(all_checks.encode("ascii"))
     print(f"Verified full source and XPI. Output: {output}")
 

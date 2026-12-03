@@ -463,6 +463,24 @@
 
 .yw-root .yw-ending, .yw-root .yw-status, .yw-root .yw-hint { font-size: 10.5px; color: var(--yw-muted); }
 .yw-root .yw-ending:not(:empty) { margin-top: 9px; padding-inline: 4px; }
+.yw-root .yw-obsidian-turn {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  margin-top: 10px; padding: 9px 10px; border-radius: 12px;
+  border: 1px solid var(--yw-line); background: var(--yw-soft);
+}
+.yw-root .yw-obsidian-turn-status {
+  flex: 1 1 150px; color: var(--yw-muted); font-size: 11px;
+  line-height: 1.6; overflow-wrap: anywhere;
+}
+.yw-root .yw-obsidian-turn-status:empty { display: none; }
+.yw-root .yw-obsidian-turn button {
+  padding: 4px 11px; min-height: 28px; border-radius: 999px; font-size: 11px;
+  color: var(--yw-accent-text); background: var(--yw-glass-pill);
+  border: 1px solid var(--yw-glass-border); box-shadow: var(--yw-sheen);
+}
+.yw-root .yw-obsidian-turn button:hover:not(:disabled) { background: var(--yw-tint); }
+.yw-root :is(.yw-obsidian-turn-status, .yw-obsidian-result)[data-state="error"] { color: var(--yw-error); }
+.yw-root :is(.yw-obsidian-turn-status, .yw-obsidian-status)[data-state="saved"] { color: var(--yw-accent-text); }
 .yw-root .yw-status:not(:empty) { padding: 5px var(--yw-gutter); display: flex; align-items: center; }
 .yw-root .yw-status.is-working:not(:empty)::before {
   content: ""; display: inline-block; flex: none; width: 7px; height: 7px; margin-inline-end: 7px; border-radius: 50%;
@@ -664,6 +682,20 @@
 .yw-root .yw-settings-intro, .yw-root .yw-key-hint, .yw-root .yw-model-status, .yw-root .yw-model-meta,
 .yw-root .yw-template-status { color: var(--yw-muted); font-size: 11px; line-height: 1.7; }
 .yw-root .yw-settings-intro { margin-top: 3px; }
+.yw-root :is(.yw-obsidian-status, .yw-obsidian-result) {
+  margin: 8px 0 0; font-size: 11px; line-height: 1.65;
+  color: var(--yw-muted); overflow-wrap: anywhere;
+}
+.yw-root .yw-obsidian-status { font-weight: 620; }
+.yw-root .yw-obsidian-result:empty { display: none; }
+.yw-root .yw-obsidian-paths {
+  margin: 8px 0 0; padding: 8px 10px; border-radius: 12px;
+  border: 1px solid var(--yw-line); background: var(--yw-soft);
+  font-size: 11px; line-height: 1.6; overflow-wrap: anywhere;
+}
+.yw-root .yw-obsidian-paths dt { font-weight: 560; color: var(--yw-muted); }
+.yw-root .yw-obsidian-paths dd { margin: 2px 0 6px; color: var(--yw-ink); }
+.yw-root .yw-obsidian-paths dd:last-child { margin-bottom: 0; }
 .yw-root .yw-settings label:not(.yw-choice, .yw-check) { display: flex; gap: 5px; flex-direction: column; margin: 13px 0 0; font-size: 12px; font-weight: 520; }
 .yw-root .yw-settings :is(input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, select) {
   display: block; width: 100%; min-width: 0;

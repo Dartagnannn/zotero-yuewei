@@ -137,6 +137,15 @@ test('pre-read and follow-up send every bilingual page with the current question
   assert.throws(() => core.buildMessages({ paper: { title: '扫描件', text: ' \f ' }, question: '预读' }), /OCR/);
 });
 
+test('the paper prompt requests exact Chinese passages and numbered captions for clickable citations', () => {
+  const messages = core.buildMessages({ paper: { title: '论文', text: '双语正文', pageTexts: ['双语正文'], pages: 1 }, question: '解释图1' });
+  const prompt = messages.map(message => message.content).join('\n');
+  assert.match(prompt, /双语页优先复制中文原文/);
+  assert.match(prompt, /复制具体句子，避免只引用章节标题/);
+  assert.match(prompt, /逐字复制包含图号或表号的图注/);
+  assert.match(prompt, /不要用改写、省略号或翻译代替原文/);
+});
+
 test('SSE decoder handles CRLF split at every character and multiline data', () => {
   const output = [], parser = new core.SSEParser(value => output.push(value));
   const text = ':keepalive\r\ndata: {"choices":\r\ndata: [{"delta":{"content":"中文"}}]}\r\n\r\ndata: [DONE]\r\n\r\n';

@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = (
     "bootstrap.js", "manifest.json", "THIRD_PARTY_NOTICES.md",
     "locale/zh-CN/yuewei.ftl", "locale/en-US/yuewei.ftl",
-    "content/app.js", "content/core.js", "content/dock.js", "content/icon.svg",
-    "content/markdown.js", "content/model-picker.js", "content/panel.css", "content/assets/yuewei-cover.svg",
+    "content/app.js", "content/core.js", "content/dock.js", "content/figure-position.js", "content/icon.svg",
+    "content/markdown.js", "content/model-picker.js", "content/obsidian.js", "content/panel.css", "content/assets/yuewei-cover.svg",
     "content/panel.js", "content/preferences.js", "content/preferences.xhtml",
     "content/record-windows.ps1", "content/sources.js", "content/themes.js",
     "content/theme-default.js", "content/vendor/katex.min.js",

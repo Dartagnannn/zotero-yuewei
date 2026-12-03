@@ -54,6 +54,11 @@
       <div class="yw-model-meta"><span class="yw-model-count"></span><button type="button" data-model-action="manual">手动输入模型 ID</button></div>
       <div class="yw-model-status" role="status" aria-live="polite"></div></div>
       <div class="yw-settings-actions"><button type="button" data-action="test">测试连接</button><button type="button" data-action="remove-key" class="yw-remove-key" hidden>移除密钥</button></div><div class="yw-test-result" role="status" aria-live="polite"></div><p class="yw-key-hint">密钥存入本机密码管理器。连接测试不包含论文内容。</p></div>
+      <div class="yw-connection yw-obsidian-connection"><h3>Obsidian 连接</h3><p class="yw-settings-intro">连接本地 Obsidian 库后，整理笔记完成时将自动写入 Markdown 文件。</p>
+      <p class="yw-obsidian-status" role="status" aria-live="polite">未连接</p>
+      <dl class="yw-obsidian-paths" hidden><dt>Obsidian 库</dt><dd class="yw-obsidian-vault-path"></dd><dt>写入目录</dt><dd class="yw-obsidian-target-path"></dd></dl>
+      <div class="yw-settings-actions"><button type="button" data-action="choose-obsidian">选择 Obsidian 库或子目录</button><button type="button" data-action="disconnect-obsidian" hidden>断开连接</button></div>
+      <p class="yw-obsidian-result" role="status" aria-live="polite"></p></div>
       <details class="yw-voice-details"><summary>语音输入</summary>
       <label>转写服务预设<select name="voicePreset"><option value="">自定义</option><option value="deepseek">DeepSeek 官方</option><option value="deepseekBridge">DeepSeek（Codex++ 本机转发）</option><option value="groq">Groq</option><option value="openai">OpenAI</option><option value="local">本地兼容服务</option></select></label>
       <label>语音转写地址<input name="transcriptionEndpoint" type="url" placeholder="https://api.groq.com/openai/v1" autocomplete="off"/></label>
@@ -427,6 +432,7 @@
           $('[name="motion"]').checked = savedMotion;
           $('.yw-test-result').textContent = '';
           applyMotion(savedMotion);
+          renderObsidianConfig(config);
           modelPicker.open(config);
         }
         catch (error) { if (request === settingsRequest) toast(error.message); }
@@ -440,6 +446,52 @@
       };
     }
     let previousModels, previousModel, modelSignature = '';
+    let obsidianVault = '', obsidianSubfolder = '', obsidianConnecting = false;
+    function renderObsidianConfig(config) {
+      obsidianVault = config.obsidianVault || '';
+      obsidianSubfolder = config.obsidianSubfolder || '';
+      const connected = !!obsidianVault;
+      const status = $('.yw-obsidian-status');
+      text(status, connected ? '已连接' : '未连接');
+      attr(status, 'data-state', connected ? 'saved' : 'ready');
+      flag($('.yw-obsidian-paths'), 'hidden', !connected);
+      text($('.yw-obsidian-vault-path'), obsidianVault);
+      const separator = obsidianVault.includes('\\') ? '\\' : '/';
+      const vault = obsidianVault.replace(/[\\/]+$/, '');
+      const subfolder = obsidianSubfolder.replace(/[\\/]+/g, separator);
+      text($('.yw-obsidian-target-path'), subfolder ? vault + separator + subfolder : obsidianVault);
+      const choose = $('[data-action="choose-obsidian"]'), disconnect = $('[data-action="disconnect-obsidian"]');
+      text(choose, connected ? '切换写入目录' : '选择 Obsidian 库或子目录');
+      flag(choose, 'disabled', obsidianConnecting);
+      flag(disconnect, 'hidden', !connected);
+      flag(disconnect, 'disabled', obsidianConnecting);
+      for (const turn of data.session?.turns || []) {
+        const record = rendered.get(turn.id);
+        if (record) renderObsidianTurn(record, turn);
+      }
+    }
+    function renderObsidianTurn(record, turn) {
+      const { obsidian, obsidianStatus, obsidianButton } = record;
+      const ready = turn.task === 'notes' && turn.status === 'complete' && !!turn.answer?.trim() &&
+        !['length', 'content_filter', 'tool_calls'].includes(turn.finishReason);
+      flag(obsidian, 'hidden', !ready);
+      if (!ready) return;
+      const state = turn.obsidian?.state;
+      let label = '', action = 'write-obsidian', buttonLabel = '写入 Obsidian';
+      if (state === 'saved') label = '已写入 Obsidian' + (turn.obsidian.path ? ' · ' + turn.obsidian.path : '');
+      else if (state === 'writing') { label = '正在写入 Obsidian…'; buttonLabel = '写入中…'; }
+      else if (state === 'error') { label = 'Obsidian 写入失败：' + (turn.obsidian.error || '请重试'); buttonLabel = '重试写入'; }
+      if (!obsidianVault && state !== 'saved' && state !== 'writing') {
+        label = label || '尚未连接 Obsidian';
+        action = 'obsidian-settings'; buttonLabel = '连接 Obsidian';
+      }
+      text(obsidianStatus, label);
+      attr(obsidianStatus, 'data-state', state || 'ready');
+      attr(obsidianButton, 'data-action', action);
+      text(obsidianButton, buttonLabel);
+      flag(obsidianButton, 'hidden', state === 'saved');
+      flag(obsidianButton, 'disabled', state === 'writing');
+    }
     function renderConfig(config) {
       const select = $('[name="chatModel"]');
       if (config.models !== previousModels || config.model !== previousModel) {
@@ -460,6 +512,7 @@
       flag($('[name="reasoningEffort"]'), 'value', config.reasoningEffort || '');
       savedMotion = config.motion !== false;
       if ($('.yw-settings').hidden && root.classList.contains('yw-reduced-motion') === savedMotion) applyMotion(savedMotion);
+      renderObsidianConfig(config);
     }
     function renderSaveState(session) {
       const persistence = session?.persistence || {}, saveState = $('.yw-save-state');
@@ -519,21 +572,27 @@
           const answer = doc.createElementNS('http://www.w3.org/1999/xhtml', 'article'); answer.className = 'yw-prose'; answer.setAttribute('aria-label', '模型回答');
           const label = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div'); label.className = 'yw-answer-label'; label.textContent = '阅微' + (turn.model ? ' · ' + turn.model : '');
           const ending = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div'); ending.className = 'yw-ending';
-          wrapper.append(question, label, answer, ending); transcript.append(wrapper);
-          record = { wrapper, question, answer, ending, previous: null }; rendered.set(turn.id, record);
+          const obsidian = create('div'); obsidian.className = 'yw-obsidian-turn'; obsidian.hidden = true;
+          const obsidianStatus = create('div'); obsidianStatus.className = 'yw-obsidian-turn-status'; obsidianStatus.setAttribute('role', 'status'); obsidianStatus.setAttribute('aria-live', 'polite');
+          const obsidianButton = create('button'); obsidianButton.type = 'button';
+          obsidian.append(obsidianStatus, obsidianButton);
+          wrapper.append(question, label, answer, ending, obsidian); transcript.append(wrapper);
+          record = { wrapper, question, answer, ending, obsidian, obsidianStatus, obsidianButton, previous: null }; rendered.set(turn.id, record);
           newTurn = wrapper;
           question.textContent = turn.task === 'chat' ? turn.question : bridge.tasks[turn.task]?.title || turn.question;
         }
         const source = bridge.sourceContext?.(turn) || { sourcePages: turn.sourcePages || 0 };
-        if (record.previous !== turn.answer || record.sections !== source.sections || record.sourcePages !== source.sourcePages) {
+        if (record.previous !== turn.answer || record.sections !== source.sections || record.figures !== source.figures || record.sourcePages !== source.sourcePages) {
           if (turn.answer) patchAnswer(record.answer, bridge.markdown(turn.answer, doc, source));
           else if (turn.status === 'pending') setHTML(record.answer, '<div class="yw-waiting" aria-label="等待模型回答"><span></span><span></span><span></span></div>');
           record.previous = turn.answer;
           record.sections = source.sections;
+          record.figures = source.figures;
           record.sourcePages = source.sourcePages;
         }
         if (!turn.answer && turn.status !== 'pending' && record.answer.firstChild) record.answer.replaceChildren();
         text(record.ending, turn.status === 'stopped' ? (turn.interrupted ? '上次生成中断 · 已恢复保存的内容，可继续追问' : '已停止 · 已生成内容已保留') : turn.status === 'error' ? '本次生成未完成 · 已有内容已保留' : turn.finishReason === 'length' ? '模型达到输出上限，可继续追问“接着讲”' : '');
+        renderObsidianTurn(record, turn);
       }
       if (newTurn) {
         latestTurn?.classList.remove('yw-latest-turn');
@@ -549,7 +608,7 @@
         event.preventDefault();
         if (link.dataset.sourcePage) {
           try {
-            const notice = await bridge.openSource(link.closest('.yw-turn')?.dataset.turnId, Number(link.dataset.sourcePage), link.dataset.sourceQuote, link.dataset.sourceSection);
+            const notice = await bridge.openSource(link.closest('.yw-turn')?.dataset.turnId, Number(link.dataset.sourcePage), link.dataset.sourceQuote, link.dataset.sourceSection, link.dataset.sourceFigure, link.dataset.sourceTopic);
             if (notice) toast(notice);
           }
           catch (error) { toast(error.message); }
@@ -635,6 +694,54 @@
           case 'settings': await settings($('.yw-settings').hidden); break;
           case 'close-pane': bridge.close(); break;
           case 'back': await settings(false); break;
+          case 'obsidian-settings':
+            await settings(true);
+            if (!destroyed && !$('.yw-settings').hidden) $('[data-action="choose-obsidian"]').focus();
+            break;
+          case 'choose-obsidian':
+          case 'disconnect-obsidian': {
+            if (obsidianConnecting) break;
+            const result = $('.yw-obsidian-result');
+            obsidianConnecting = true;
+            flag($('[data-action="choose-obsidian"]'), 'disabled', true);
+            flag($('[data-action="disconnect-obsidian"]'), 'disabled', true);
+            text(result, '');
+            attr(result, 'data-state', 'ready');
+            try {
+              if (button.dataset.action === 'choose-obsidian') {
+                const target = await bridge.chooseObsidianVault();
+                if (target) text(result, '连接成功，后续整理笔记将自动写入。');
+              }
+              else {
+                await bridge.disconnectObsidianVault();
+                text(result, '已断开连接。');
+              }
+              const config = await bridge.getSettings();
+              if (!destroyed) renderObsidianConfig(config);
+            }
+            catch (error) {
+              text(result, error.message);
+              attr(result, 'data-state', 'error');
+            }
+            finally {
+              obsidianConnecting = false;
+              flag($('[data-action="choose-obsidian"]'), 'disabled', false);
+              flag($('[data-action="disconnect-obsidian"]'), 'disabled', false);
+            }
+            break;
+          }
+          case 'write-obsidian': {
+            const sessionID = data.session?.id, turnID = button.closest('.yw-turn')?.dataset.turnId;
+            if (!sessionID || !turnID) break;
+            button.disabled = true;
+            try { await bridge.writeObsidianNote(sessionID, turnID); }
+            finally {
+              const turn = data.session?.id === sessionID && data.session.turns.find(item => item.id === turnID);
+              const record = turn && rendered.get(turnID);
+              if (record) renderObsidianTurn(record, turn);
+            }
+            break;
+          }
           case 'save-settings': {
             button.disabled = true;
             try {

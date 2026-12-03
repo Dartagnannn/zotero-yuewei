@@ -6,6 +6,7 @@
       this.pluginID = 'yuewei@paper.local'; this.paneID = 'yuewei-dock';
       this.sessions = new Map(); this.loading = new Map(); this.views = new Set();
       this.jobs = new Map(); this.extractions = new Map(); this.saves = new Map(); this.windows = new Set();
+      this.obsidianWrites = new Map();
       this.disposed = false; this.menuIDs = [];
       this.docks = new Map(); this.readerButtons = new Set(); this.activeModels = []; this.modelCatalog = null;
       this.markdown = env.YueweiMarkdown.create(env.markdownit, env.katex);
@@ -14,6 +15,8 @@
     async startup() {
       const { Zotero } = this.env;
       try { await this.migrateAutomaticUpdates(); }
+      catch (error) { Zotero.logError(error); }
+      try { await this.initializeObsidian(); }
       catch (error) { Zotero.logError(error); }
       for (const win of Zotero.getMainWindows()) this.loadWindow(win);
       const icon = 'chrome://yuewei/content/icon.svg';
@@ -94,7 +97,69 @@
       return { endpoint: read('endpoint') || 'https://api.openai.com/v1', model: read('model') || '',
         instructions: read('instructions') || '', template: read('template') || '', templateName: read('templateName') || '', motion: read('motion') !== false,
         reasoningEffort: read('reasoningEffort') || '', transcriptionEndpoint: read('transcriptionEndpoint') || '',
-        transcriptionModel: read('transcriptionModel') || 'whisper-1', models: this.activeModels };
+        transcriptionModel: read('transcriptionModel') || 'whisper-1', models: this.activeModels,
+        obsidianVault: read('obsidianVault') || '', obsidianSubfolder: read('obsidianSubfolder') || '' };
+    }
+    async initializeObsidian() {
+      const { Zotero, YueweiObsidian } = this.env;
+      const { Prefs } = Zotero;
+      if (Prefs.get('extensions.yuewei.obsidianInitialized', true) === true) return;
+      if (!this.getConfig().obsidianVault) {
+        const target = await YueweiObsidian.discoverVault(this.env);
+        if (target) this.setObsidianTarget(target);
+      }
+      Prefs.set('extensions.yuewei.obsidianInitialized', true, true);
+    }
+    setObsidianTarget({ vaultPath = '', subfolder = '' } = {}) {
+      const { Prefs } = this.env.Zotero;
+      Prefs.set('extensions.yuewei.obsidianVault', vaultPath, true);
+      Prefs.set('extensions.yuewei.obsidianSubfolder', subfolder, true);
+      Prefs.set('extensions.yuewei.obsidianInitialized', true, true);
+      this.refreshConfig();
+    }
+    async chooseObsidianVault(win) {
+      const { FilePicker } = this.env.ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs');
+      const picker = new FilePicker(); picker.init(win, '选择 Obsidian 库或笔记子目录', picker.modeGetFolder);
+      const result = await picker.show();
+      if (result !== picker.returnOK) return null;
+      const target = await this.env.YueweiObsidian.resolveFolder(this.env, picker.file);
+      this.setObsidianTarget(target);
+      return target;
+    }
+    disconnectObsidianVault() { this.setObsidianTarget(); }
+    canWriteObsidian(turn) {
+      return turn?.task === 'notes' && turn.status === 'complete' && !!turn.answer?.trim() &&
+        !['length', 'content_filter', 'tool_calls'].includes(turn.finishReason);
+    }
+    async writeObsidianNote(sessionID, turnID) {
+      const session = this.sessions.get(sessionID);
+      const turn = session?.turns.find(value => value.id === turnID);
+      if (!this.canWriteObsidian(turn)) throw new Error('请先完成整理笔记，再写入 Obsidian。');
+      const key = JSON.stringify([sessionID, turnID]);
+      if (this.obsidianWrites.has(key)) return this.obsidianWrites.get(key);
+      if (turn.obsidian?.state === 'saved') return turn.obsidian.path;
+      const { obsidianVault, obsidianSubfolder } = this.getConfig();
+      if (!obsidianVault) throw new Error('请先连接 Obsidian 库。');
+      const pending = Promise.resolve().then(async () => {
+        turn.obsidian = { state: 'writing' };
+        this.refresh(sessionID);
+        try {
+          await this.save(session, { note: false });
+          const result = await this.env.YueweiObsidian.writeNote(this.env, { vaultPath: obsidianVault,
+            subfolder: obsidianSubfolder, title: session.title, markdown: turn.answer });
+          turn.obsidian = { state: 'saved', path: result.path };
+          return result.path;
+        } catch (error) {
+          turn.obsidian = { state: 'error', error: error.message || String(error) };
+          throw error;
+        } finally {
+          await this.save(session, { note: false });
+          this.refresh(sessionID);
+        }
+      });
+      this.obsidianWrites.set(key, pending);
+      try { return await pending; }
+      finally { if (this.obsidianWrites.get(key) === pending) this.obsidianWrites.delete(key); }
     }
     getTheme() {
       return this.env.YueweiThemes.get(this.env.Zotero.Prefs.get('extensions.yuewei.theme', true));
@@ -216,7 +281,7 @@
       finally { win.clearTimeout(timer); signal?.removeEventListener('abort', abort); }
     }
     makeView(root, win, settingsOnly = false) {
-      const view = { root, win, item: null, session: null, request: 0, settingsOnly, error: '' };
+      const view = { root, win, item: null, session: null, request: 0, sourceRequest: 0, settingsOnly, error: '' };
       const bridge = {
         tasks: this.core.tasks, markdown: this.markdown, settingsOnly,
         sourceContext: turn => this.sourceContext(view.session, turn),
@@ -238,7 +303,9 @@
         stop: () => this.jobs.get(view.session?.id)?.controller.abort(),
         copy: () => { if (!view.session) throw new Error('请先选择论文。'); const text = [...view.session.turns].reverse().find(turn => turn.answer)?.answer || ''; this.env.Cc['@mozilla.org/widget/clipboardhelper;1'].getService(this.env.Ci.nsIClipboardHelper).copyString(text); },
         saveNote: async () => { const id = await this.saveNote(view.session); await this.showPane(win); return id; }, export: () => this.export(view.session, win),
-        openSource: (turnID, page, quote, section) => this.openSource(view, turnID, page, quote, section),
+        chooseObsidianVault: () => this.chooseObsidianVault(win), disconnectObsidianVault: () => this.disconnectObsidianVault(),
+        writeObsidianNote: (sessionID, turnID) => this.writeObsidianNote(sessionID, turnID),
+        openSource: (turnID, page, quote, section, figure, topic) => this.openSource(view, turnID, page, quote, section, figure, topic),
         voiceConfig: () => this.getConfig(),
         openRecorder: this.env.Zotero.isWin ? signal => this.env.YueweiWindowsVoice.open(this.env, win, signal) : null,
         transcribe: (config, form, signal) => this.transcribe(config, form, signal, win),
@@ -257,12 +324,16 @@
       view.win.addEventListener('unload', () => this.destroyView(view), { once: true });
     }
     async bindItem(view, item) {
-      if (item?.isNote() && item.parentID) item = await this.env.Zotero.Items.getAsync(item.parentID);
-      if (view.item?.id === item?.id && view.session) return;
-      view.item = item;
+      const noteParent = item?.isNote() && item.parentID;
+      if (view.session && view.item?.id === (noteParent || item?.id)) return;
       const request = ++view.request;
-      if (!item) { view.session = null; view.error = ''; this.update(view); return; }
+      view.session = null; view.item = null; view.error = '';
+      this.update(view);
+      if (!item) return;
       try {
+        if (noteParent) item = await this.env.Zotero.Items.getAsync(noteParent);
+        if (request !== view.request || this.disposed || !this.views.has(view)) return;
+        view.item = item;
         const session = await this.sessionFor(item);
         if (request !== view.request || this.disposed || !this.views.has(view)) return;
         view.session = session; view.error = ''; this.update(view);
@@ -279,7 +350,7 @@
     refresh(key) { for (const view of this.views) if (!key || view.session?.id === key) this.update(view); }
     refreshConfig() {
       const config = this.getConfig();
-      for (const view of this.views) if (!view.settingsOnly) view.ui.renderConfig(config);
+      for (const view of this.views) view.ui.renderConfig(config);
     }
     async resolveAttachment(item) {
       if (!item) throw new Error('请先选择一篇论文或 PDF 附件。');
@@ -329,7 +400,8 @@
         if (loaded) {
           session.turns = loaded.turns.filter(turn => turn && typeof turn.question === 'string' && typeof turn.answer === 'string').map(turn => ({ ...turn,
             id: turn.id || this.env.Zotero.Utilities.randomString(16), status: turn.status === 'pending' ? 'stopped' : turn.status,
-            ...(turn.status === 'pending' ? { interrupted: true } : {}) }));
+            ...(turn.status === 'pending' ? { interrupted: true } : {}),
+            ...(turn.obsidian?.state === 'writing' ? { obsidian: { state: 'error', error: '上次写入中断，请重试。' } } : {}) }));
           session.pages = loaded.pages; session.characters = loaded.characters;
           session.conversationNoteKey = loaded.conversationNoteKey;
         }
@@ -415,7 +487,7 @@
       const paper = this.extractions.get(session.libraryID + '-' + key)?.paper;
       if (!paper) return { sourcePages: turn.sourcePages || 0 };
       if (!paper.pageTexts || (turn.sourcePages && paper.pages !== turn.sourcePages)) return { sourcePages: 0 };
-      return { sourcePages: paper.pages, sections: paper.sections };
+      return { sourcePages: paper.pages, sections: paper.sections, figures: paper.figures };
     }
     async citationAttachment(session, sourceKey) {
       const item = await this.env.Zotero.Items.getByLibraryAndKeyAsync(session.libraryID, sourceKey || session.attachmentKey);
@@ -464,7 +536,8 @@
       if (result.totalPages && result.extractedPages < result.totalPages) throw new Error(`只提取到 ${result.extractedPages}/${result.totalPages} 页，未发送不完整正文。请检查 PDF。`);
       const pageTexts = this.env.YueweiSources.splitPages(result);
       return { title, text: result.text, pages: result.totalPages || result.extractedPages || null,
-        pageTexts, sections: pageTexts ? this.env.YueweiSources.buildSectionIndex(pageTexts) : null, attachmentKey: attachment.key,
+        pageTexts, sections: pageTexts ? this.env.YueweiSources.buildSectionIndex(pageTexts) : null,
+        figures: pageTexts ? this.env.YueweiSources.buildFigureIndex(pageTexts) : null, attachmentKey: attachment.key,
         compare: this.isCompare(attachment) };
     }
     isCompare(attachment) {
@@ -488,77 +561,78 @@
       }
       return source;
     }
-    async openSource(view, turnID, pageNumber, quote, section) {
-      const { session, win } = view;
+    async openSource(view, turnID, pageNumber, quote, section, figure, topic) {
+      const { session, win, request } = view;
+      const click = ++view.sourceRequest;
+      const current = () => click === view.sourceRequest && request === view.request && view.session === session && this.views.has(view) && !this.disposed;
       const turn = session?.turns.find(value => value.id === turnID);
       if (!turn || !Number.isInteger(pageNumber) || pageNumber < 1 || (turn.sourcePages && pageNumber > turn.sourcePages)) {
         throw new Error('这条引用的 PDF 页码无法核验。');
       }
-      const { Zotero } = this.env;
+      const { Zotero, YueweiSources } = this.env;
       const source = await this.citationAttachment(session, turn.sourceKey);
-      let paper = await this.extract({ attachmentID: source.id, title: session.title });
+      const paper = await this.preparePaper({ ...session, attachmentID: source.id });
+      if (!current()) return '';
       if (turn.sourcePages && paper.pages !== turn.sourcePages) throw new Error('附件的页数已变化，请重新生成引用。');
       if (!paper.pageTexts || pageNumber > paper.pages) throw new Error('这条引用的 PDF 页码无法核验。');
-      if (section) {
-        const heading = paper.sections?.[section];
-        if (!heading) throw new Error('当前 PDF 无法唯一确定 §' + section + ' 的位置。');
-        pageNumber = heading.page;
-        quote = heading.quote;
-      }
-      // A translation may have been attached after this answer was generated.
-      if (!paper.compare && source.id === session.attachmentID) paper = await this.preparePaper(session);
-      if (section && paper.sections?.[section]) {
-        pageNumber = paper.sections[section].page;
-        quote = paper.sections[section].quote;
-      }
-      const target = await Zotero.Items.getByLibraryAndKeyAsync(session.libraryID, paper.attachmentKey);
-      if (view.session !== session) return '';
+      if (section && !paper.sections?.[section]) throw new Error('当前 PDF 无法唯一确定 §' + section + ' 的位置。');
+      if (figure && !paper.figures?.[figure]) throw new Error('当前 PDF 无法唯一确定这条图表引用的位置。');
+      const ref = YueweiSources.resolveReference(paper, { page: pageNumber, quote, section, figure, topic });
+      const pageIndex = ref.page - 1;
+      const target = await this.citationAttachment(session, paper.attachmentKey);
+      if (!current()) return '';
       const main = Zotero.getMainWindow();
-      this.docks.get(main)?.keepDiscussion(target.id, session.attachmentID);
-      const pageIndex = pageNumber - 1;
+      this.docks.get(main)?.keepDiscussion(target.id, view.item?.id || session.attachmentID);
       const activeReader = win.reader || Zotero.Reader.getByTabID(win.Zotero_Tabs?.selectedID);
       let reader = activeReader?.itemID === target.id ? activeReader : await Zotero.Reader.open(target.id, { pageIndex });
-      if (!reader) {
-        for (let attempt = 0; attempt < 30 && !reader; attempt++) {
-          await new Promise(resolve => this.env.setTimeout(resolve, 100));
-          reader = Zotero.Reader.getByTabID(main.Zotero_Tabs?.selectedID);
-          if (reader?.itemID !== target.id) reader = null;
-        }
+      for (let attempt = 0; !reader && current() && attempt < 30; attempt++) {
+        await new Promise(resolve => this.env.setTimeout(resolve, 100));
+        reader = Zotero.Reader.getByTabID(main.Zotero_Tabs?.selectedID);
+        if (reader?.itemID !== target.id) reader = null;
       }
-      if (!reader || view.session !== session) return '';
+      if (!current()) return '';
+      if (!reader) throw new Error('未能打开引用对应的 PDF。');
       await reader._initPromise;
       const pdfView = reader._internalReader?._primaryView;
       await pdfView?.initializedPromise;
-      const viewer = pdfView?._iframeWindow?.PDFViewerApplication;
-      if (!viewer?.pdfDocument) {
-        await reader.navigate({ pageIndex });
-        return `已打开 PDF 第 ${pageNumber} 页`;
+      if (!current()) return '';
+      const resolved = await this.sourcePosition(pdfView, ref, figure, paper.compare);
+      if (!current()) return '';
+      await reader.navigate(resolved.location);
+      return current() ? resolved.notice : '';
+    }
+    async sourcePosition(pdfView, ref, figure, compare) {
+      const pageIndex = ref.page - 1;
+      const label = '第 ' + ref.page + ' 页';
+      const fallback = { location: { pageIndex }, notice: '已定位到' + label };
+      let pageData = pdfView?._pdfPages?.[pageIndex];
+      if (!pageData?.chars || !pageData.viewBox) {
+        try { await pdfView?._ensureBasicPageData?.(pageIndex); }
+        catch (_) { return fallback; }
+        pageData = pdfView?._pdfPages?.[pageIndex];
       }
-      // Ask the reader to load the page data in its own window compartment.
-      await pdfView._ensureBasicPageData(pageIndex);
-      const pageData = pdfView._pdfPages[pageIndex];
-      const box = pageData?.viewBox;
-      if (!box || !pageData.chars) {
-        await reader.navigate({ pageIndex });
-        return `已打开 PDF 第 ${pageNumber} 页`;
+      if (!pageData?.chars || !pageData.viewBox) return fallback;
+      const box = Array.from(pageData.viewBox);
+      const chars = Array.from(pageData.chars, char => ({ c: char.c, ignorable: char.ignorable, rect: char.rect && Array.from(char.rect) }));
+      const result = this.env.YueweiSources.locate({ view: box, pageNumber: ref.page }, chars, ref.quote, compare);
+      if (!result.exact) {
+        return result.destination ? { location: { dest: result.destination }, notice: label + ' · 已定位到中文栏' } : fallback;
       }
-      const chars = [];
-      for (let i = 0; i < pageData.chars.length; i++) {
-        const char = pageData.chars[i], rect = char.rect;
-        if (rect) chars.push({ c: char.c, ignorable: char.ignorable, rect: [rect[0], rect[1], rect[2], rect[3]] });
+      let rects = result.rects;
+      let detail = ref.kind === 'section' ? '已定位章节标题' : ref.kind === 'caption' ? '已定位图表标题' :
+        result.chinese ? '已高亮相关中文段落' : '已高亮相关正文';
+      if (ref.kind === 'caption' && figure?.startsWith('figure:')) {
+        try {
+          const frame = pdfView._iframeWindow;
+          const ops = frame?.pdfjsLib?.OPS;
+          if (ops) {
+            const page = await frame.PDFViewerApplication.pdfDocument.getPage(ref.page);
+            const image = this.env.YueweiFigurePosition.find(box, rects, await page.getOperatorList(), ops, compare);
+            if (image) { rects = [image]; detail = '已定位到图像'; }
+          }
+        } catch (_) { /* Keep the verified caption when image bounds are unavailable. */ }
       }
-      if (view.session !== session) return '';
-      const result = this.env.YueweiSources.locate({ view: [box[0], box[1], box[2], box[3]], pageNumber }, chars, quote, paper.compare);
-      if (result.exact) {
-        await reader.navigate({ position: { pageIndex, rects: result.rects } });
-        return `第 ${pageNumber} 页 · ${result.chinese ? '已高亮中文原文' : '已高亮原文'}`;
-      }
-      if (result.destination) {
-        await reader.navigate({ dest: result.destination });
-        return `已定位第 ${pageNumber} 页中文侧`;
-      }
-      await reader.navigate({ pageIndex });
-      return `已打开 PDF 第 ${pageNumber} 页`;
+      return { location: { position: { pageIndex, rects } }, notice: label + ' · ' + detail };
     }
     async showPane(win, item) {
       if (!this.docks.has(win)) this.loadWindow(win);
@@ -582,7 +656,8 @@
       for (const view of this.views) {
         if (!view.settingsOnly && view.win === win &&
           (view.item?.id === session.attachmentID || view.item?.id === session.parentID)) {
-          view.request++; view.session = session; view.error = ''; this.update(view);
+          if (view.session !== session) view.request++;
+          view.session = session; view.error = ''; this.update(view);
         }
       }
       if (this.jobs.has(session.id)) { this.refresh(session.id); throw new Error('这篇论文正在生成回答。可以先停止，再选择另一个任务。'); }
@@ -634,10 +709,17 @@
       finally {
         if (job.timer) this.env.clearTimeout(job.timer);
         if (job.saveTimer) this.env.clearTimeout(job.saveTimer);
-        await this.save(session);
-        this.jobs.delete(session.id);
-        this.refresh(session.id);
-        job.resolve();
+        try {
+          await this.save(session);
+          if (this.canWriteObsidian(turn) && this.getConfig().obsidianVault) {
+            try { await this.writeObsidianNote(session.id, turn.id); }
+            catch (_) { /* The answer stays available and its export error can be retried. */ }
+          }
+        } finally {
+          this.jobs.delete(session.id);
+          job.resolve();
+          this.refresh(session.id);
+        }
       }
       return session;
     }
@@ -679,6 +761,7 @@
       this.env.Zotero.Reader.unregisterEventListener('renderToolbar', this.readerToolbar);
       for (const button of this.readerButtons) button.remove(); this.readerButtons.clear();
       this.env.Zotero.PreferencePanes.unregister('yuewei-preferences');
+      await Promise.allSettled([...this.obsidianWrites.values()]);
       await Promise.allSettled([...this.saves.values()]);
     }
   }

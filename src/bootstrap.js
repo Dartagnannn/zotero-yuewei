@@ -17,7 +17,7 @@ async function startup({ id, rootURI }) {
   const load = script => Services.scriptloader.loadSubScriptWithOptions(rootURI + 'content/' + script, { target: scope, ignoreCache: true });
   load('theme-default.js');
   if (scope.YueweiBuild.characters) load('character-themes.js');
-  for (const script of ['vendor/markdown-it.min.js', 'vendor/katex.min.js', 'core.js', 'sources.js', 'markdown.js', 'model-picker.js', 'themes.js', 'voice-windows.js', 'voice.js', 'panel.js', 'dock.js', 'app.js']) load(script);
+  for (const script of ['vendor/markdown-it.min.js', 'vendor/katex.min.js', 'core.js', 'sources.js', 'markdown.js', 'obsidian.js', 'figure-position.js', 'model-picker.js', 'themes.js', 'voice-windows.js', 'voice.js', 'panel.js', 'dock.js', 'app.js']) load(script);
   app = new scope.YueweiApp(scope);
   Zotero.Yuewei = app;
   await app.startup();

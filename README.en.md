@@ -6,10 +6,10 @@
 
 **A quiet, focused reading sidebar for Zotero 10**
 
-Full-text paper discussions without silent truncation · Clickable citations that highlight the PDF (with native PDF2zh bilingual support) · One-click export using your own Obsidian template
+Full-text paper discussions without silent truncation · Clickable citations for passages and figures (with native PDF2zh bilingual support) · Automatic vault saves using your own Obsidian template
 
 <p>
-  <a href="https://github.com/Dartagnannn/zotero-yuewei/releases"><img src="https://img.shields.io/badge/Release-v0.2.2-196553?style=flat-square" alt="Release v0.2.2" /></a>
+  <a href="https://github.com/Dartagnannn/zotero-yuewei/releases"><img src="https://img.shields.io/badge/Release-v0.2.3-196553?style=flat-square" alt="Release v0.2.3" /></a>
   <img src="https://img.shields.io/badge/Zotero-10-CC2936?style=flat-square" alt="Zotero 10" />
   <a href="https://github.com/Dartagnannn/zotero-yuewei/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dartagnannn/zotero-yuewei/ci.yml?style=flat-square&label=CI" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563EB?style=flat-square" alt="MIT License" /></a>
@@ -48,9 +48,9 @@ Full-text paper discussions without silent truncation · Clickable citations tha
       </p>
       <ul>
         <li><strong>Reads like a mentor at your desk</strong>: Skip one-line filler summaries. Work through a paper via four structured lenses—problem framing, a 40-minute reading plan, experimental &amp; ablation audit, and a blunt reviewer critique.</li>
-        <li><strong>Full text, never silently truncated</strong>: Sends the extracted PDF text page by page with your full conversation history. Click any citation in an answer to jump to the exact PDF page and highlight the quoted passage.</li>
+        <li><strong>Full text, never silently truncated</strong>: Sends the extracted PDF text page by page with your full conversation history. Click a citation in an answer to jump to the verified PDF page and highlight the source passage when it can be matched reliably.</li>
         <li><strong>Native PDF2zh bilingual targeting</strong>: When a paper has a PDF2zh side-by-side translation attached (<code>*.compare.pdf</code>), Yuewei verifies the edition automatically and jumps straight to the Chinese column—without dropping your active thread.</li>
-        <li><strong>Built for Zotero + Obsidian</strong>: Continuously saves the discussion to a single <code>AI 精读</code> child note, then synthesizes a clean final note using your own Obsidian <code>.md</code> template for one-click export.</li>
+        <li><strong>Built for Zotero + Obsidian</strong>: Continuously saves the discussion to a single <code>AI 精读</code> child note, then synthesizes a clean final note using your own Obsidian <code>.md</code> template and automatically saves it to your connected local vault.</li>
         <li><strong>Bring your own API</strong>: No accounts, subscriptions, or proxy servers. Works with any OpenAI Chat Completions–compatible endpoint (cloud or local), with inline model/reasoning-effort switching and optional voice drafting.</li>
       </ul>
     </td>
@@ -63,7 +63,7 @@ Full-text paper discussions without silent truncation · Clickable citations tha
 ## Quick Start
 
 1. **Install the XPI**
-   Download **`yuewei-0.2.2.xpi`** from [Releases](https://github.com/Dartagnannn/zotero-yuewei/releases). In Zotero 10, open **Tools → Plugins**, click the gear icon, choose **Install Plugin From File…**, and select the file.
+   Download **`yuewei-0.2.3.xpi`** from [Releases](https://github.com/Dartagnannn/zotero-yuewei/releases). In Zotero 10, open **Tools → Plugins**, click the gear icon, choose **Install Plugin From File…**, and select the file.
 2. **Connect your own API**
    Open **Tools → `阅微 · API 设置`** (or click the settings icon at the top right of the sidebar). Enter any **OpenAI Chat Completions–compatible** base URL and API key (for example `https://api.deepseek.com/v1`, OpenAI, OpenRouter, or a local server such as `http://127.0.0.1:11434/v1`; leave the key blank for unauthenticated local endpoints). Click **Fetch Models (`获取模型`)** to pick from the searchable list—or enter a model ID manually—run **Test Connection (`测试连接`)**, then click **Save (`保存设置`)**.
 3. **Open a paper and start discussing**
@@ -94,8 +94,9 @@ Pick a starting point from the item context menu or the **Reading Tasks (`阅读
 
 When a claim or ablation table looks suspicious, follow up directly: *"Did the training hyperparameters also change when this module was removed? Quote the exact sentence and page number."*
 
-- **Exact page jump + unique-quote highlighting**: Citations in answers bind to real PDF page indices and verbatim source phrases. Clicking a citation opens that exact PDF page; if the phrase uniquely matches on the page, Yuewei highlights it automatically. If only a page number is given—or the phrase repeats—it navigates cleanly to the page without false highlights.
-- **Jump from section numbers in saved answers.** Reopen a discussion to resolve references such as `§3.4` and `§5.3–5.4` against the headings in the PDF. Each end of a range has its own link. A bold term can also be clicked when its clause points to a single verified section.
+- **Click a Chinese claim to see the passage behind it.** For example, clicking “权重共享” (weight sharing) in a saved answer scrolls to and briefly highlights the Chinese sentence about sharing a single weight matrix. New answers can link the claim itself. If several passages fit, Yuewei opens the verified section or page.
+- **Clickable section, figure, and table numbers**: Reopen a discussion to resolve references such as `§3.4`, `§5.3–5.4`, `Figure 2`, `图 2`, and `表 1` against the PDF. Each end of a range has its own link. A bold term can also be clicked when its clause points to a single verified section.
+- **Figure and table links prioritize captions**: Yuewei resolves numbered references against reliable captions and targets nearby figure regions when their association is clear. Otherwise, it navigates to a verified caption or page.
 - **Native PDF2zh side-by-side detection**: If the same Zotero item includes a PDF2zh bilingual comparison attachment (such as `paper.compare.pdf` or `paper.crop_compare.pdf`), Yuewei verifies the total page count and cross-checks multi-page bilingual text probes to confirm both PDFs are the same edition. Once verified, clicking a citation **opens the comparison PDF and targets the Chinese column directly**. If the files don't match, it safely falls back to the original PDF.
 - **Switch PDFs without losing context**: Jumping from the original PDF to a bilingual comparison attachment keeps your current discussion attached in the sidebar.
 
@@ -117,8 +118,9 @@ Keeping a messy working transcript and writing a clean vault note are two differ
 - **Synthesize Notes (`整理笔记`) writes into your own Obsidian template**
   No need to adapt your vault to a rigid plugin layout:
   1. Open **Settings → Reading Preferences & Note Template (`阅读偏好与笔记模板`)**. Click **Import `.md` (`导入 .md`)** to load an existing template (`.md` / `.markdown`, UTF-8 or UTF-16, up to 1 MB), or paste and edit it directly, then save. Leave it blank to use the built-in 10-section academic structure. You can also set custom **Reading Preferences (`补充阅读偏好`)** here—such as your research domain or preferred output language.
-  2. Expand **Notes & Export (`笔记与导出`)** at the bottom of the sidebar and click **Synthesize Notes (`整理笔记`)**. The model combines the full paper and all discussion turns into your template, keeping reported facts separate from your inferences and open questions.
-  3. Click **Export `.md` (`导出 .md`)** and save straight into your Obsidian vault folder. If you ask more questions later, run **Synthesize Notes** again before exporting.
+  2. In **Settings → Obsidian Connection (`Obsidian 连接`)**, select a vault or a note folder within it. On first initialization, Yuewei reads Obsidian's local configuration. If exactly one valid vault is found and it already contains a `10_文献` directory, Yuewei connects to that directory automatically. You can change the destination or disconnect in Settings at any time.
+  3. Expand **Notes & Export (`笔记与导出`)** at the bottom of the sidebar and click **Synthesize Notes (`整理笔记`)**. The model combines the full paper and all discussion turns into your template, keeping reported facts separate from your inferences and open questions. When generation completes, Yuewei saves a plain UTF-8 Markdown file to the connected vault and displays its path.
+  4. If no vault is connected, click **Connect Obsidian (`连接 Obsidian`)** below the synthesized note, choose a folder, then click **Write to Obsidian (`写入 Obsidian`)**. Failed writes can be retried. A note with the same title and contents reuses its existing file. Different contents use a numbered filename such as `Title (2).md` to avoid overwriting existing notes. You can still use **Export `.md` (`导出 .md`)** to choose any destination manually.
   > Exporting during a regular Q&A exports the full turn-by-turn transcript. You can also click **Save as Note (`另存笔记`)** to create a separate Zotero child note, or **Copy Answer (`复制回答`)** to copy only the latest reply.
 
 <details>
@@ -169,9 +171,9 @@ Clear boundaries upfront—no surprises when you use it:
 | Area | Details |
 | :--- | :--- |
 | **No proxy servers** | Yuewei has no accounts, telemetry, or relay servers. Paper text, reading preferences, templates, conversation history, and questions go directly to your chosen chat API; recordings go only to your configured transcription API. Providers may bill by usage. See [PRIVACY.md](PRIVACY.md). |
-| **Keys & local storage** | Chat and voice API keys are stored per endpoint URL in Zotero's native password manager, allowing separate keys for different API prefixes on the same domain. Local sessions and `.bak` backups live in `<Zotero Data Directory>/yuewei/conversations/`. Zotero child notes follow library sync settings—notes in shared group libraries may be visible to group members. |
+| **Keys & local storage** | Chat and voice API keys are stored per endpoint URL in Zotero's native password manager, allowing separate keys for different API prefixes on the same domain. Local sessions and `.bak` backups live in `<Zotero Data Directory>/yuewei/conversations/`. The Obsidian destination is stored in local Zotero preferences, and synthesized notes are written directly to the selected local folder. Zotero child notes follow library sync settings, so notes in shared group libraries may be visible to group members. |
 | **Reading boundaries** | Reads the text layer of locally downloaded PDFs (table text and figure captions are included; **figure pixels are not sent**). OCR scanned PDFs first. If full text + history exceeds a model's context window, switch to a larger-context model—Yuewei **never** silently truncates papers. |
-| **Compatibility & updates** | Supports **Zotero 10**. Starting with 0.2.2, Zotero can periodically check for and install compatible releases when automatic plugin updates are enabled. Users of 0.2.1 or earlier need to install 0.2.2 once to start receiving updates. See the [changelog](CHANGELOG.md). |
+| **Compatibility & updates** | Supports **Zotero 10**. Starting with 0.2.2, Zotero can periodically check for and install compatible releases when automatic plugin updates are enabled. Users of 0.2.1 or earlier need to install the latest XPI once to start receiving updates. See the [changelog](CHANGELOG.md). |
 
 ---
 
@@ -180,7 +182,7 @@ Clear boundaries upfront—no surprises when you use it:
 Building requires **Python 3.9+**; running unit tests requires **Node.js 22+**. Runtime dependencies (`markdown-it`, `KaTeX`) are already bundled—no `npm install` needed.
 
 ```sh
-# Build the full Zotero package -> dist/yuewei-0.2.2.xpi
+# Build the full Zotero package -> dist/yuewei-0.2.3.xpi
 python scripts/build.py
 
 # Run core, theme, and per-endpoint key isolation tests
